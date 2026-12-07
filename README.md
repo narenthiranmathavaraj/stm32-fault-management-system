@@ -1,8 +1,6 @@
 # STM32F4 Embedded Systems Integration & Fault Management
 
-A real-time embedded system built around the STM32F407 (ARM Cortex-M4), demonstrating system-level firmware design using FreeRTOS,peripheral interfaces, DMA-based telemetry, sensor integration, thermal management, and fault handling.
-
-The project focuses on how multiple hardware peripherals and software tasks work together as a reliable embedded system. It is developed and validated using Renode simulation.
+STM32F407 FreeRTOS firmware and fault-injection lab (Renode, Robot Framework). Wrote drivers for SPI1 LSM6DSO, I2C1 TMP108, TIM2 PWM and DMA USART2 TX. 4 periodic tasks (IMU 100 Hz, temp 1 Hz, telemetry 1 Hz, health 10 Hz) with a mutex-guarded sensor snapshot. [X] Robot tests across 6 suites inject missing-sensor faults; the health monitor resets the board after a 5 s (IMU) or 10 s (TMP108) silence.
 
 ## Video Demonstration [link](videos/f4-firmware-validation-lab-main.mp4)
 
