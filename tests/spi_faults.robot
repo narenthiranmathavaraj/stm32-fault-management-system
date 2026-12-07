@@ -17,7 +17,7 @@ Missing IMU Fails The Identity Check
     Prepare The Board    ${BOARD_NO_IMU}
     Start The Clock
     Firmware Should Say    spi_init=0x00000000
-    Firmware Should Match    lsm6dso_init=0x(?!00000000)[0-9a-f]{8}
+    Firmware Should Match    lsm6dso_init=0x(?!00000000)[0-9a-f]{8} #[0-9a-f] is a regex character class 0-9 a-f is allowed
 
 Accelerometer Is Not Configured When The IMU Was Not Identified
     Prepare The Board    ${BOARD_NO_IMU}

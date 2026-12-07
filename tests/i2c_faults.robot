@@ -7,7 +7,7 @@ Suite Teardown    Teardown
 Test Teardown     Test Teardown
 
 *** Test Cases ***
-Missing Sensor Is Reported During Init
+Missing Sensor Is Reported During Init # each unindented line = one test name
     [Documentation]    Assumes tmp108_init() talks to the bus, so a NACK shows up as an error.
     Prepare The Board    ${BOARD_NO_TEMP}
     Start The Clock
@@ -19,13 +19,14 @@ System Keeps Running Without The Sensor
     Start The Clock
     Firmware Should Say    Starting FreeRTOS scheduler
     Firmware Should Stay Quiet About    FATAL    5
+    # the single word FATAL is enough. Renode checks whether a UART line contains the text,
 
 Lost Sensor Is Declared A Fault After The Timeout
     Prepare The Board    ${BOARD_NO_TEMP}
     Start The Clock
     Firmware Should Say    Starting FreeRTOS scheduler
-    Firmware Should Stay Quiet About    FAULT: TMP108    8
-    Firmware Should Say    FAULT: TMP108 communication timeout    10
+    Firmware Should Stay Quiet About    FAULT: TMP108    8  # must NOT fault too early
+    Firmware Should Say    FAULT: TMP108 communication timeout    10  # but must fault in time
 
 Board Resets After A Declared Sensor Fault
     Prepare The Board    ${BOARD_NO_TEMP}

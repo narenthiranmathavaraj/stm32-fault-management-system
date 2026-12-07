@@ -3,7 +3,16 @@
 #include "common/log.h"
 /* TODO (day 2): TI TMP108 datasheet: pointer register, temperature register format,
  * configuration register (conversion mode, rate), shutdown / one-shot. Cite pages in
- * docs/datasheet_to_code.md. */
+ * docs/datasheet_to_code.md.
+
+What hysteresis means
+
+In comparator mode, the TMP108's ALERT pin switches when the temperature crosses the high or low limit (T_HIGH / T_LOW). Hysteresis adds a dead band so the pin doesn't flicker when the temperature hovers right at the limit:
+T_HIGH = 60 °C, HYS = 1 °C
+temp rises past 60.0 → ALERT on
+temp must fall below 59.0 (60 − 1) → ALERT off
+
+ */
 status_t tmp108_init(void)
 {
     uint8_t config_data[3] = {TMP108_REG_CONFIG,TMP108_CR_DEFAULT_MSB, TMP108_CR_DEFAULT_LSB};

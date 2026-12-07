@@ -33,7 +33,7 @@ status_t i2c_init(void)
 
     /* Reset to a known state (also clears a stuck BUSY flag) */
     I2C1->CR1 &= ~I2C_CR1_PE;
-    I2C1->CR1 |= I2C_CR1_SWRST;
+    I2C1->CR1 |= I2C_CR1_SWRST; //This is the reset button inside the I2C peripheral. The first line presses it and the second lets go.
     I2C1->CR1 &= ~I2C_CR1_SWRST;
     I2C1->CR1 &= ~I2C_CR1_POS;
     /* Timing: must be written while PE = 0 */
@@ -70,11 +70,49 @@ static status_t addr_phase(uint8_t a, uint32_t rw)
 {
     status_t st;
     I2C1->CR1 |= I2C_CR1_START;
-    if ((st = wait_sr1(I2C_SR1_SB)) != ERR_OK) return st;
+    if ((st = wait_sr1(I2C_SR1_SB)) != ERR_OK) return st; // wait still start bit generated
     I2C1->DR = (uint32_t)(a << 1) | rw;          /* writing DR clears SB */
     return wait_sr1(I2C_SR1_ADDR);
 }
+/*
 
+Why it matters: clock stretching
+
+While ADDR = 1, the STM32 holds SCL low. The bus is paused right after the address ACK. Clearing ADDR releases SCL, and the data phase starts at once:
+- Write: the first byte from DR starts going out.
+- Read: the slave starts sending byte 1.
+
+Conceptually, the silicon contains something like this (written as C for clarity, but it's really logic gates):
+/* runs inside the I2C peripheral on every bus access
+
+"Peripheral registers are memory-mapped. Each read is a bus transaction the I2C block actually sees.
+Its internal logic tracks 'SR1 was read, then SR2 was read' and, on that sequence, clears ADDR and releases SCL. The value goes into tmp only because C needs somewhere to put it.
+The side effect of the read is what matters, which is why the register must be volatile."
+
+
+5. You've already seen the same idea
+
+- UART: reading USART2->DR clears the RXNE flag ("a byte is waiting"). The read itself tells the hardware "the CPU took the byte".
+- I2C SB flag: cleared by reading SR1, then writing DR (line 74 in addr_phase).
+
+if (bus_read && address == SR1) {
+    sr1_was_read = 1;                 // remember: "SR1 was just read"
+}
+if (bus_read && address == SR2 && sr1_was_read && ADDR == 1) {
+    ADDR = 0;                         // the sequence happened → clear the flag
+    release_SCL();                    // stop stretching the clock, bus continues
+    sr1_was_read = 0;
+}
+*/
+
+/*
+What actually happens after the address ACK
+
+1. The address goes out and the slave ACKs, so ADDR = 1.
+2. The STM32 holds SCL low (clock stretching). The bus is frozen on purpose.
+3. It stays frozen until software clears ADDR (read SR1, then SR2).
+4. Only then does the transmitter go "ready": TXE sets, bytes from DR are shifted out, and SCL starts toggling again.
+*/
 static void clear_addr(void)
 {
     volatile uint32_t tmp;
@@ -84,6 +122,9 @@ static void clear_addr(void)
 /* Receive setup: must be done BEFORE the START that begins the read phase. */
 static void rx_prepare(uint32_t n)
 {
+    /*
+     Read (TMP108 → STM32) NACK. This is the "stop sending" signal, not an error.
+    */
     I2C1->CR1 |= I2C_CR1_ACK;
     if (n == 2) I2C1->CR1 |= I2C_CR1_POS;        /* 2-byte case: ACK/NACK applies to the NEXT byte */
     else        I2C1->CR1 &= ~I2C_CR1_POS;
@@ -96,6 +137,25 @@ static void rx_restore(void)
 }
 
 /* Call with ADDR set. Clears it, receives n bytes (n >= 1), sends STOP. */
+
+/*
+With POS = 0, ACK controls the byte currently in the shift register. Byte 1 starts arriving the instant ADDR is cleared, so you'd have to:
+- keep ACK = 1 while byte 1 is received, then
+- flip ACK to 0 in the tiny window after byte 1's ACK but before byte 2 finishes.
+
+Software can't reliably hit that window. An interrupt or task switch would make it miss, and byte 2 would get ACKed by mistake. Then the slave keeps sending, and the STOP fails.
+
+The fix: POS = 1
+
+With POS = 1, ACK decides the answer for the next byte, so you can arrange the NACK for byte 2 ahead of time:
+POS=1, ACK=1 (before START)
+clear ADDR
+byte 1 arrives  → ACKed (set up in advance)
+ACK=0           → this now means "NACK the NEXT byte", byte 2
+byte 2 arrives  → NACKed
+STOP, read DR twice
+Now there's no race. The decision for byte 2 is already in place before byte 2 starts.
+*/
 static status_t rx_phase(uint8_t *b, uint32_t n)
 {
     status_t st;
@@ -164,7 +224,11 @@ status_t i2c_write(uint8_t a, const uint8_t *b, uint32_t n)
     I2C1->CR1 |= I2C_CR1_STOP;
     return ERR_OK;
 }
-
+/*
+1. The master's NACK tells the slave: "I'm done reading, stop driving SDA." The slave lets go of the line, and the pull-up brings it high.
+2. Then the master itself generates the STOP. STOP isn't a byte sent to the slave.
+It's a bus condition the master creates: SDA goes low→high while SCL is high.
+Every device on the bus sees it and knows the transaction is over and the bus is free. */
 status_t i2c_read(uint8_t a, uint8_t *b, uint32_t n)
 {
     status_t st;

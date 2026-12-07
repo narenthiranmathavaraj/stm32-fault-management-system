@@ -1,6 +1,6 @@
 # STM32F4 Embedded Systems Integration & Fault Management
 
-A real-time embedded system built around the STM32F407 (ARM Cortex-M4), demonstrating system-level firmware design using FreeRTOS, register-level peripheral interfaces, DMA-based telemetry, sensor integration, thermal management, and fault handling.
+A real-time embedded system built around the STM32F407 (ARM Cortex-M4), demonstrating system-level firmware design using FreeRTOS,peripheral interfaces, DMA-based telemetry, sensor integration, thermal management, and fault handling.
 
 The project focuses on how multiple hardware peripherals and software tasks work together as a reliable embedded system. It is developed and validated using Renode simulation.
 
@@ -70,7 +70,7 @@ The system integrates multiple peripherals and real-time software components:
 ### 1. Multi-peripheral integration
 
 - Integrated SPI, I2C, UART, DMA, and timer-based PWM peripherals.
-- Implemented register-level peripheral interfaces using the STM32F4 reference manual and device datasheets.
+- Implemented peripheral interfaces using the STM32F4 reference manual and device datasheets.
 - Separated hardware communication drivers from device-specific logic and application-level functionality.
 - Implemented bounded communication waits and explicit error reporting.
 
@@ -134,12 +134,12 @@ Used [Renode](https://renode.io/) to simulate the STM32F4 platform and connected
 - Inspected UART logs and peripheral behaviour during execution.
 - Used Robot Framework for automated system-level tests.
 
-For detailed test scenarios, fault-injection procedures, expected results,
+For detailed datasheet_to_code, test scenarios, fault-injection procedures, expected results,
 and execution status, see:
 
 - [Fault Injection Notes](docs/fault_injection_notes.md)
 - [Automated Robot Framework Tests](docs/automated_system_level_testing.md)
-
+- [Datasheet to Code](docs/datasheet_to_code.md)
 ## Software Architecture
 
 ```text
@@ -206,7 +206,6 @@ docs/
 | Design area | Approach |
 |---|---|
 | Firmware architecture | Layered drivers, device interfaces, and application tasks |
-| Peripheral access | Direct register-level programming |
 | Task scheduling | Periodic FreeRTOS tasks |
 | Shared data | Semaphore-protected sensor state |
 | UART transmission | DMA-based asynchronous TX |
@@ -215,6 +214,27 @@ docs/
 | Thermal response | Operating modes and workload adaptation |
 | Validation | Renode simulation and automated tests |
 
+## Recovery Ladder
+
+A production-grade embedded system should recover from peripheral failures progressively rather than immediately resetting the entire MCU.
+
+### Current Approach
+
+Reset loop. If the TMP108 is physically dead, every boot times out after 10 s and resets again. The device never does anything useful, and the logs get wiped each time.
+
+A sensor fault isn't a CPU fault. The firmware is healthy. Only one peripheral is down, and rebooting everything to fix one I2C sensor is disproportionate.
+The recovery strategy follows a **least disruptive → most disruptive** approach.
+
+| Step | Recovery Action | Example (TMP108 over I2C) |
+|---|---|---|
+| **1. Retry** | Retry the failed transfer a limited number of times. | Retry an I2C read up to 3 times before declaring failure. |
+| **2. Reinitialize Peripheral** | Reset the peripheral or communication bus without restarting the MCU. | Perform I2C bus recovery by clocking SCL up to 9 times to release a stuck slave. Reset I2C1 through RCC and re-run `tmp108_init()`. |
+| **3. Power-cycle Sensor** | Power-cycle the sensor if hardware supports independent power control. | Toggle a GPIO-controlled load switch connected to the TMP108 supply. |
+| **4. Degrade Safely** | Continue operating in a predefined safe state with reduced functionality. | Temperature unavailable → command fan to 100%. IMU unavailable → mark readings invalid and continue reporting other telemetry. |
+| **5. Report Fault** | Notify the application or supervisory system about the failure. | Report `FAULT=TMP108_TIMEOUT` through telemetry, illuminate a fault LED, or transmit a CAN error/status message. |
+| **6. System Reset** | Reset the MCU only when system integrity or continued safe operation cannot be guaranteed. | Allow the independent watchdog (IWDG) to trigger a system reset if the system becomes unresponsive. |
+
+> **Design philosophy:** Recover locally whenever possible. Reset globally only when necessary.
 
 ### Why separate FreeRTOS tasks?
 

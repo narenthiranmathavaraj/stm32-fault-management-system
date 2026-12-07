@@ -6,7 +6,8 @@ Suite Setup       Setup
 Suite Teardown    Teardown
 Test Teardown     Test Teardown
 Test Template     Board At Temperature Should Show
-
+# A Test Template points to a keyword in the Keywords section,
+#and each table row is a test case whose columns become its arguments
 *** Test Cases ***                                      CELSIUS    MODE    DUTY
 Cool board keeps the fan off                            25         0       0
 Just under the first threshold keeps the fan off        49         0       0

@@ -10,7 +10,7 @@ status_t lsm6dso_init(const spi_cfg_t *cfg)
     uint8_t rx[2] = {0};
 
     // WHO_AM_I read
-    tx[0] = 0x80 | WHO_AM_I_REG;
+    tx[0] = 0x80 | WHO_AM_I_REG; //80 msb bit to make to read...
     tx[1] = 0x00;
 
 
@@ -33,7 +33,7 @@ status_t lsm6dso_read_accel_mg(const spi_cfg_t *cfg, int32_t xyz[3])
     uint8_t tx[7] = {0};
     uint8_t rx[7] = {0};
 
-    tx[0] = 0x80 | 0x28;
+    tx[0] = 0x80 | 0x28; //0x80 | 0x28 = 0xA8, which means "read starting at OUTX_L_A".
     status_t st = spi_transfer(cfg, tx, rx, 7);
     if (st != ERR_OK)
         return st;

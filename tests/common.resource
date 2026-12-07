@@ -1,6 +1,8 @@
 *** Settings ***
-Documentation     Shared steps for the f4-bringup firmware tests.
-
+Documentation     Shared steps for the f4-bringup firmware tests. Robot Framework runs the tests. They're written as readable keyword lines with columns separated by 4 or more spaces. Renode supplies the simulated hardware and its Robot keywords (${RENODEKEYWORDS}).
+#Typical loop when you change firmware:
+#Adding a test for a new behaviour
+#Run a subset while working on one feature:
 *** Variables ***
 ${PLATFORMS}        ${CURDIR}/../platform
 ${ELF}              ${CURDIR}/../build/f4-bringup.elf
@@ -10,7 +12,7 @@ ${BOARD_NO_TEMP}    ${PLATFORMS}/f4_no_tmp108.repl
 ${BOARD_NO_IMU}     ${PLATFORMS}/f4_no_imu.repl
 ${LOG_DIR}          ${CURDIR}/../logs
 
-*** Keywords ***
+*** Keywords *** #common.resource keywords
 Prepare The Board
     [Arguments]    ${board}=${NORMAL_BOARD}
     Execute Command    mach create "f4-bringup"
@@ -41,6 +43,7 @@ Firmware Should Say
     [Arguments]    ${text}    ${within_seconds}=20
     ${pattern}=    Replace String    ${text}    =    .
     Wait For Line On Uart    ${pattern}    treatAsRegex=true    timeout=${within_seconds}
+    # With regex on: . is the "any character" wildcard, so i2c_init.0x00000000 matches i2c_init=0x00000000 ✓
 
 Firmware Should Match
     [Documentation]    Same, but the text is a regular expression.
