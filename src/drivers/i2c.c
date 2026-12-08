@@ -124,6 +124,9 @@ static void rx_prepare(uint32_t n)
 {
     /*
      Read (TMP108 → STM32) NACK. This is the "stop sending" signal, not an error.
+     I2C1->CR1 |= I2C_CR1_ACK;
+This only stores a 1 in a register bit inside the STM32. Nothing happens on the bus when you write it. 
+It's an instruction for later: "the next time I'm the receiver and a 9th clock comes, pull SDA low."
     */
     I2C1->CR1 |= I2C_CR1_ACK;
     if (n == 2) I2C1->CR1 |= I2C_CR1_POS;        /* 2-byte case: ACK/NACK applies to the NEXT byte */
@@ -169,11 +172,11 @@ static status_t rx_phase(uint8_t *b, uint32_t n)
     }
     else if (n == 2) {
         clear_addr();
-        if ((st = wait_sr1(I2C_SR1_BTF)) != ERR_OK) return st;
+        if ((st = wait_sr1(I2C_SR1_BTF)) != ERR_OK) return st; //wait until byte1 in DR + byte2 in shift reg
 
         I2C1->CR1 &= ~I2C_CR1_ACK;               /* with POS=1 this NACKs byte 2 */
         I2C1->CR1 |= I2C_CR1_STOP;
-        b[0] = (uint8_t)I2C1->DR;
+        b[0] = (uint8_t)I2C1->DR;  //takes byte 1 → hardware moves byte 2 from shift reg into DR
         b[1] = (uint8_t)I2C1->DR;
     }
     else {
@@ -182,12 +185,12 @@ static status_t rx_phase(uint8_t *b, uint32_t n)
             if ((st = wait_sr1(I2C_SR1_RXNE)) != ERR_OK) return st;
             b[i] = (uint8_t)I2C1->DR;
         }
-        if ((st = wait_sr1(I2C_SR1_BTF)) != ERR_OK) return st;
-        I2C1->CR1 &= ~I2C_CR1_ACK;
-        b[n - 3] = (uint8_t)I2C1->DR;
-        I2C1->CR1 |= I2C_CR1_STOP;
+        if ((st = wait_sr1(I2C_SR1_BTF)) != ERR_OK) return st;  // DR=b[n-3], shift=b[n-2], frozen
+        I2C1->CR1 &= ~I2C_CR1_ACK;                              // NACK the next byte (b[n-1])
+        b[n - 3] = (uint8_t)I2C1->DR;                           // bus restarts, b[n-1] arrives (NACKed)
+        if ((st = wait_sr1(I2C_SR1_BTF)) != ERR_OK) return st;  // DR=b[n-2], shift=b[n-1], frozen
+        I2C1->CR1 |= I2C_CR1_STOP;                              // STOP while bus is held
         b[n - 2] = (uint8_t)I2C1->DR;
-        if ((st = wait_sr1(I2C_SR1_RXNE)) != ERR_OK) return st;
         b[n - 1] = (uint8_t)I2C1->DR;
     }
     return ERR_OK;
