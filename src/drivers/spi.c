@@ -179,7 +179,7 @@ status_t spi_transfer(
         while (!(spi->SR & SPI_SR_TXE))
         {
             if (--timeout == 0){
-                return ERR_TIMEOUT;
+                status = ERR_TIMEOUT;
                 goto cleanup;
             }
 
@@ -189,14 +189,21 @@ status_t spi_transfer(
         uint8_t tx_byte = tx ? tx[i] : SPI_DUMMY_BYTE;
 
         *(__IO uint8_t *)&spi->DR = tx_byte;
+/*
 
+spi->DR = tx_byte;                    // DR is uint32_t
+→  STR   r1, [r0, #0x0C]              // store WORD (4 bytes): 0x000000A5
+
+*(__IO uint8_t *)&spi->DR = tx_byte;  // pointer to a byte
+→  STRB  r1, [r0, #0x0C]              // store BYTE (1 byte): 0xA5
+// */
         timeout = SPI_TIMEOUT;
 
         /* Wait for received byte */
         while (!(spi->SR & SPI_SR_RXNE))
         {
             if (--timeout == 0){
-                return ERR_TIMEOUT;
+                status = ERR_TIMEOUT;
                 goto cleanup;
             }
 
@@ -217,7 +224,7 @@ status_t spi_transfer(
     while (spi->SR & SPI_SR_BSY)
     {
         if (--timeout == 0){
-            return ERR_TIMEOUT;
+            status = ERR_TIMEOUT;
             goto cleanup;
         }
 
